@@ -43,12 +43,12 @@ DELAY MACRO                     ;Delay for milliseconds
 ;Initialize VDP and load initial data into VRAM    
 VDP_INIT MACRO
  ;(Set VDP reg -> VDP_CONTROL_PORT)
-    MOVE.W #VDPREG_MODE1|%00010100, (a6)                  ;(b2 - (1) normal operation)
-    MOVE.W #VDPREG_MODE2|%01000100, (a6)                  ;(b6 - (1) Enable display), (b2 - (1) Mega Drive (mode 5) display)
+    MOVE.W #VDPREG_MODE1|%00000100, (a6)                  ;(b2 - (1) normal operation)
+    MOVE.W #VDPREG_MODE2|%01100100, (a6)                  ;(b6 - (1) Enable display), (b2 - (1) Mega Drive (mode 5) display), (b5 - enable vertical interrupts)
     MOVE.W #VDPREG_MODE3|%00000000, (a6)                  ;V/H scroll full screen
     MOVE.W #VDPREG_MODE4|%00000000, (a6)                  ;256 pixel (32 cell) wide mode (H32 mode)
     MOVE.W #VDPREG_BGCOL|%00000000, (a6)                  ;Background Colour: Palette 0, Colour 0
-    MOVE.W #VDPREG_HRATE|%00000101, (a6)                  ;Number of scanlines between horizontal interrupts  5
+    MOVE.W #VDPREG_HRATE|%00000000, (a6)                  ;Number of scanlines between horizontal interrupts
     MOVE.W #VDPREG_SIZE|%00000011, (a6)                   ;Plane A,B size H128*V32 cells
     MOVE.W #VDPREG_INCR|%00000010, (a6)                   ;Auto-Increment Value 2
     MOVE.W #VDPREG_WINX|%00000000, (a6)                   ;Window Plane Horizontal Position, Not used 
@@ -124,7 +124,7 @@ VDP_INIT MACRO
     ENDM 
     
 
-;TMSS_UNLOCK (d0)
+;TMSS_UNLOCK
 TMSS_UNLOCK MACRO
     MOVE.B $00A10001, d0      ;Read hardware version
     ANDI.B #$0F, d0           ;Mask version bits (D3-D0)
@@ -132,6 +132,68 @@ TMSS_UNLOCK MACRO
     MOVE.L #'SEGA', $00A14000 ;Unlock VDP
 .Skip 
     ENDM
+
+
+;CLEAR_RAM  (d0,d1)(a0)
+CLEAR_RAM MACRO                     ;Clears full main RAM
+    LEA RAM_BASE, a0                ;Load RAM start address into a0
+    MOVEQ #0, d0                    ;Clear d0
+    MOVE.W #(RAM_SIZE / 4)-1, d1    ;d1 = loop counter
+.ClearRamLoop
+    MOVE.L d0, (a0)+                ;Write to  RAM
+    DBF d1, .ClearRamLoop           ;Repeat until d1 = -1
+    ENDM
+
+
+;INIT_SPRITE_VAR sprite_label, x_pos(0-511), y_pos(0-1023), h_size(0-3), v_size(0-3), next_sprite_num, palette_num(0-3), tile_num
+INIT_SPRITE_VAR MACRO
+    MOVE.W #\3, \1                               ;Set Y position
+    MOVE.W #\2, (\1 + 6)                         ;Set X position
+    MOVE.B #\6, (\1 + 3)                         ;Set next sprite link
+    MOVE.B #(\5 + (\4 << 2)), (\1 + 2)           ;Set sprite size (H and V)
+    MOVE.W #($8000 + (\7 << 13) + \8), (\1 + 4)  ;Set priority, palette, and tile index
+    ENDM
+
+
+;SET_METEOR_FRAME sprite_label, frame_var (d0)
+SET_METEOR_FRAME MACRO
+    MOVE.W \2, d0                ;Load frame number (0-35)
+    LSL.W #4, d0                 ;Multiply by 16 (4x4 tiles per frame)
+    ADD.W #TILE_IDX_METEORS, d0  ;Add base meteor VRAM tile
+    ANDI.W #$F800, (\1 + 4)      ;Clear old tile index
+    OR.W d0, (\1 + 4)            ;Write new tile index to SAT
+    ENDM
+
+
+
+;SET_CLOCK_SPR_TILE sprite_label, tile_offset
+;Sets tile index for a clock sprite in SAT
+SET_CLOCK_SPR_TILE MACRO
+    MOVE.W \2, d0               ;Tile offset -> d0
+    ADDI.W #TILE_IDX_CLOCK, d0  ;Add base clock VRAM tile index
+    ANDI.W #$F800, (\1 + 4)     ;Clear old tile index
+    OR.W d0, (\1 + 4)           ;Write new tile index to SAT
+    ENDM
+
+
+;SET_SPRITE_LINK sprite_label, next_index
+SET_SPRITE_LINK MACRO
+    MOVE.B \2, 3+\1             ;Write next sprite index
+    ENDM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
